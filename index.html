@@ -6,37 +6,34 @@
   <title>Shared Notes</title>
   <script type="module" src="./js/app.js"></script>
   <style>
-      #living-doc {
-    width: 100%;
-    min-height: 500px;
-    padding: 2rem;
-    margin-top: 2rem;
-    border: 1px solid #e0e0e0;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-    font-family: inherit;
-    font-size: 1rem;
-    line-height: 1.6;
-    box-sizing: border-box;
-    outline: none;
-    resize: vertical;
-  }
-    #doc-status {
-      font-size: 0.85rem;
-      color: #666;
-      text-align: right;
-      margin-top: 0.4rem;
-    }
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      max-width: 720px;
+      max-width: 1250px;
       margin: 2rem auto;
-      padding: 0 1rem;
+      padding: 0 1.5rem;
       line-height: 1.5;
     }
+
+    /* Two-column layout: narrower Notes column on left, big Write Pad on right */
+    .workspace {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 2.5rem;
+      align-items: start;
+      margin-top: 1.5rem;
+    }
+
+    /* Stack vertically on narrow mobile screens */
+    @media (max-width: 850px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Left column: quick timestamped notes */
     #note-input {
       width: 100%;
-      min-height: 140px;
+      min-height: 130px;
       padding: 0.75rem;
       font-family: inherit;
       font-size: 1rem;
@@ -45,18 +42,45 @@
       display: block;
       margin-bottom: 0.75rem;
     }
+
     #save-btn {
       padding: 0.6rem 1.25rem;
       font-size: 1rem;
       cursor: pointer;
     }
+
     #notes-list {
-      margin-top: 1.5rem;
+      margin-top: 1.25rem;
       padding-left: 1.25rem;
     }
+
     #notes-list li {
       margin-bottom: 0.6rem;
-      white-space: pre-wrap; /* Preserves line breaks if a user hits Enter inside the box */
+      white-space: pre-wrap;
+    }
+
+    /* Right column: big blank living write pad */
+    #living-doc {
+      width: 100%;
+      min-height: 620px;
+      padding: 2rem;
+      border: 1px solid #dcdcdc;
+      border-radius: 6px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+      font-family: inherit;
+      font-size: 1rem;
+      line-height: 1.6;
+      box-sizing: border-box;
+      outline: none;
+      resize: vertical;
+      display: block;
+    }
+
+    #doc-status {
+      font-size: 0.85rem;
+      color: #666;
+      text-align: right;
+      margin-top: 0.4rem;
     }
   </style>
 </head>
@@ -64,13 +88,22 @@
   <header>
     <h1>Shared Notes</h1>
     <h2>be concise about your notes</h2>
-  </header>
-  <main>
     <p>Shashiko is an AI tool used in the git kernel</p>
-    <textarea id="living-doc" placeholder="Start writing..."></textarea>
-    <div id="doc-status">Loaded</div>
-    <button id="save-btn">Save Note</button>
-    <ul id="notes-list"></ul>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Save Note Box + Timestamped Feed -->
+    <section>
+      <textarea id="note-input" placeholder="Write a note..."></textarea>
+      <button id="save-btn">Save Note</button>
+      <ul id="notes-list"></ul>
+    </section>
+
+    <!-- Right Column: Large Blank Write Pad -->
+    <section>
+      <textarea id="living-doc" placeholder="Start writing..."></textarea>
+      <div id="doc-status">Loaded</div>
+    </section>
   </main>
 </body>
 </html>

@@ -57,35 +57,86 @@ loadNotes(); // Fetch notes immediately when the page opens
 
 const livingDoc = document.getElementById("living-doc");
 const docStatus = document.getElementById("doc-status");
-let saveTimeout;
 
-async function loadDoc() {
-  docStatus.textContent = "Loading...";
+let saveTimeout = null;
+let isDirty = false;   // True while user has unsaved local edits
+let isSaving = false;  // True while POST request is in flight
+let lastKnownServerText = "";
+
+// Fetch the latest doc from Google Sheets
+async function loadDoc(isBackgroundPoll = false) {
+  // Never clobber local typing or an active save during a background poll
+  if (isBackgroundPoll && (isDirty || isSaving)) return;
+
+  if (!isBackgroundPoll) docStatus.textContent = "Loading...";
   try {
     const res = await fetch(`${API_URL}?type=doc`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    livingDoc.value = data.content || "";
-    docStatus.textContent = "All changes saved";
+    const serverText = data.content || "";
+
+    // Re-check after await in case the user started typing while fetch was in flight
+    if (isDirty || isSaving) return;
+
+    // Only update the textarea if the server text actually changed
+    if (serverText !== lastKnownServerText) {
+      const start = livingDoc.selectionStart;
+      const end = livingDoc.selectionEnd;
+      const hadFocus = document.activeElement === livingDoc;
+
+      livingDoc.value = serverText;
+      lastKnownServerText = serverText;
+
+      // Preserve cursor position if their cursor was resting inside the pad
+      if (hadFocus) {
+        livingDoc.setSelectionRange(start, end);
+      }
+    }
+
+    if (!isBackgroundPoll) docStatus.textContent = "All changes saved";
   } catch (err) {
-    docStatus.textContent = `Error loading doc: ${err.message}`;
+    if (!isBackgroundPoll) {
+      docStatus.textContent = `Error loading doc: ${err.message}`;
+    }
   }
 }
 
+// Debounced auto-save when typing
 livingDoc.addEventListener("input", () => {
+  isDirty = true;
   docStatus.textContent = "Saving...";
   clearTimeout(saveTimeout);
+
   saveTimeout = setTimeout(async () => {
+    const textToSave = livingDoc.value;
+    isSaving = true;
     try {
-      await fetch(API_URL, {
+      const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ type: "doc", content: livingDoc.value })
+        body: JSON.stringify({ type: "doc", content: textToSave })
       });
-      docStatus.textContent = "All changes saved";
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      lastKnownServerText = textToSave;
+      // Only clear dirty flag if user didn't type more characters during the POST
+      if (livingDoc.value === textToSave) {
+        isDirty = false;
+        docStatus.textContent = "All changes saved";
+      }
     } catch (err) {
       docStatus.textContent = "Failed to save";
+    } finally {
+      isSaving = false;
     }
   }, 1000);
 });
 
-loadDoc();
+// Initial load on page open
+loadDoc(false);
+
+// Poll every 5 seconds for changes from other visitors (pause when tab is hidden)
+setInterval(() => {
+  if (document.hidden) return;
+  loadDoc(true);
+}, 5000);
