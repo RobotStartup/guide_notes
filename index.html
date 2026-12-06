@@ -59,29 +59,76 @@
       white-space: pre-wrap;
     }
 
-    /* Right column: big blank living write pad */
-    #living-doc {
-      width: 100%;
-      min-height: 620px;
-      padding: 2rem;
-      border: 1px solid #dcdcdc;
-      border-radius: 6px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-      font-family: inherit;
-      font-size: 1rem;
-      line-height: 1.6;
-      box-sizing: border-box;
-      outline: none;
-      resize: vertical;
-      display: block;
-    }
+    /* Right column: immutable living document sheet */
+.ledger-sheet {
+  border: 1px solid #dcdcdc;
+  border-radius: 6px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  padding: 2rem;
+  min-height: 620px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
 
-    #doc-status {
-      font-size: 0.85rem;
-      color: #666;
-      text-align: right;
-      margin-top: 0.4rem;
-    }
+#ledger-entries {
+  flex: 1;
+  margin-bottom: 1.5rem;
+}
+
+.ledger-block {
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px dashed #e5e5e5;
+}
+
+.ledger-meta {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.78rem;
+  color: #555;
+  background: #f6f8fa;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  display: inline-block;
+  margin-bottom: 0.5rem;
+}
+
+.ledger-text {
+  white-space: pre-wrap;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+#doc-input {
+  width: 100%;
+  min-height: 150px;
+  padding: 0.85rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.doc-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+#commit-doc-btn {
+  padding: 0.6rem 1.25rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+#doc-status {
+  font-size: 0.85rem;
+  color: #666;
+}
   </style>
 </head>
 <body>
@@ -99,11 +146,18 @@
       <ul id="notes-list"></ul>
     </section>
 
-    <!-- Right Column: Large Blank Write Pad -->
-    <section>
-      <textarea id="living-doc" placeholder="Start writing..."></textarea>
-      <div id="doc-status">Loaded</div>
-    </section>
+    <!-- Right Column: Immutable Hash-Chained Living Document -->
+<section class="ledger-sheet">
+  <div id="ledger-entries"></div>
+
+  <div>
+    <textarea id="doc-input" placeholder="Append to the permanent living document (cannot be edited or erased once committed)..."></textarea>
+    <div class="doc-controls">
+      <button id="commit-doc-btn">Commit to Document</button>
+      <span id="doc-status">Ready</span>
+    </div>
+  </div>
+</section>
   </main>
 </body>
 </html>

@@ -6,8 +6,8 @@ const saveBtn = document.getElementById("save-btn");
 const notesList = document.getElementById("notes-list");
 
 // Load existing notes from the Google Sheet (REST GET)
-async function loadNotes() {
-  notesList.innerHTML = "<li>Loading notes...</li>";
+async function loadNotes(showLoading = true) {
+  if (showLoading) notesList.innerHTML = "<li>Loading notes...</li>";
   try {
     const response = await fetch(API_URL);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -22,10 +22,12 @@ async function loadNotes() {
       notesList.appendChild(li);
     }
   } catch (err) {
-    notesList.innerHTML = "";
-    const li = document.createElement("li");
-    li.textContent = `Error loading notes: ${err.message}`;
-    notesList.appendChild(li);
+    if (showLoading) {
+      notesList.innerHTML = "";
+      const li = document.createElement("li");
+      li.textContent = `Error loading notes: ${err.message}`;
+      notesList.appendChild(li);
+    }
   }
 }
 
@@ -55,88 +57,82 @@ async function saveNote() {
 saveBtn.addEventListener("click", saveNote);
 loadNotes(); // Fetch notes immediately when the page opens
 
-const livingDoc = document.getElementById("living-doc");
+const ledgerEntries = document.getElementById("ledger-entries");
+const docInput = document.getElementById("doc-input");
+const commitDocBtn = document.getElementById("commit-doc-btn");
 const docStatus = document.getElementById("doc-status");
 
-let saveTimeout = null;
-let isDirty = false;   // True while user has unsaved local edits
-let isSaving = false;  // True while POST request is in flight
-let lastKnownServerText = "";
+let renderedBlockCount = -1;
 
-// Fetch the latest doc from Google Sheets
-async function loadDoc(isBackgroundPoll = false) {
-  // Never clobber local typing or an active save during a background poll
-  if (isBackgroundPoll && (isDirty || isSaving)) return;
-
-  if (!isBackgroundPoll) docStatus.textContent = "Loading...";
+async function loadLedger(isBackgroundPoll = false) {
+  if (!isBackgroundPoll) docStatus.textContent = "Loading ledger...";
   try {
     const res = await fetch(`${API_URL}?type=doc`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const serverText = data.content || "";
+    const blocks = data.blocks || [];
 
-    // Re-check after await in case the user started typing while fetch was in flight
-    if (isDirty || isSaving) return;
+    // Only re-render DOM when a new permanent block has been added
+    if (blocks.length !== renderedBlockCount) {
+      ledgerEntries.innerHTML = "";
+      for (const b of blocks) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "ledger-block";
 
-    // Only update the textarea if the server text actually changed
-    if (serverText !== lastKnownServerText) {
-      const start = livingDoc.selectionStart;
-      const end = livingDoc.selectionEnd;
-      const hadFocus = document.activeElement === livingDoc;
+        const meta = document.createElement("div");
+        meta.className = "ledger-meta";
+        const shortToken = String(b.hash).slice(0, 12);
+        const prevShort = String(b.prevHash).slice(0, 8);
+        meta.title = `Full SHA-256 Token: ${b.hash}\nPrevious Block: ${b.prevHash}`;
+        meta.textContent = `Block #${b.index} • ${new Date(b.timestamp).toLocaleString()} • Token: ${shortToken}… (prev: ${prevShort}…)`;
 
-      livingDoc.value = serverText;
-      lastKnownServerText = serverText;
+        const content = document.createElement("div");
+        content.className = "ledger-text";
+        content.textContent = b.content;
 
-      // Preserve cursor position if their cursor was resting inside the pad
-      if (hadFocus) {
-        livingDoc.setSelectionRange(start, end);
+        wrapper.append(meta, content);
+        ledgerEntries.appendChild(wrapper);
       }
+      renderedBlockCount = blocks.length;
     }
 
-    if (!isBackgroundPoll) docStatus.textContent = "All changes saved";
+    if (!isBackgroundPoll) docStatus.textContent = `${blocks.length} permanent block(s)`;
   } catch (err) {
-    if (!isBackgroundPoll) {
-      docStatus.textContent = `Error loading doc: ${err.message}`;
-    }
+    if (!isBackgroundPoll) docStatus.textContent = `Error: ${err.message}`;
   }
 }
 
-// Debounced auto-save when typing
-livingDoc.addEventListener("input", () => {
-  isDirty = true;
-  docStatus.textContent = "Saving...";
-  clearTimeout(saveTimeout);
+async function commitBlock() {
+  const text = docInput.value.trim();
+  if (!text) return;
 
-  saveTimeout = setTimeout(async () => {
-    const textToSave = livingDoc.value;
-    isSaving = true;
-    try {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ type: "doc", content: textToSave })
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  commitDocBtn.disabled = true;
+  docStatus.textContent = "Minting SHA-256 token & committing...";
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ type: "doc", content: text })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const result = await res.json();
 
-      lastKnownServerText = textToSave;
-      // Only clear dirty flag if user didn't type more characters during the POST
-      if (livingDoc.value === textToSave) {
-        isDirty = false;
-        docStatus.textContent = "All changes saved";
-      }
-    } catch (err) {
-      docStatus.textContent = "Failed to save";
-    } finally {
-      isSaving = false;
-    }
-  }, 1000);
-});
+    docInput.value = "";
+    await loadLedger(false);
+    docStatus.textContent = `Committed Block #${result.index} (${result.hash.slice(0, 10)}…)`;
+  } catch (err) {
+    docStatus.textContent = `Commit failed: ${err.message}`;
+  } finally {
+    commitDocBtn.disabled = false;
+  }
+}
 
-// Initial load on page open
-loadDoc(false);
+commitDocBtn.addEventListener("click", commitBlock);
+loadLedger(false);
 
-// Poll every 5 seconds for changes from other visitors (pause when tab is hidden)
+// Poll every 5 seconds for newly committed blocks & left-column notes
 setInterval(() => {
   if (document.hidden) return;
-  loadDoc(true);
+  loadLedger(true);
+  loadNotes(false);
 }, 5000);
