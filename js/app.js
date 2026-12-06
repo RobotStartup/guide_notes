@@ -54,3 +54,38 @@ async function saveNote() {
 
 saveBtn.addEventListener("click", saveNote);
 loadNotes(); // Fetch notes immediately when the page opens
+
+const livingDoc = document.getElementById("living-doc");
+const docStatus = document.getElementById("doc-status");
+let saveTimeout;
+
+async function loadDoc() {
+  docStatus.textContent = "Loading...";
+  try {
+    const res = await fetch(`${API_URL}?type=doc`);
+    const data = await res.json();
+    livingDoc.value = data.content || "";
+    docStatus.textContent = "All changes saved";
+  } catch (err) {
+    docStatus.textContent = `Error loading doc: ${err.message}`;
+  }
+}
+
+livingDoc.addEventListener("input", () => {
+  docStatus.textContent = "Saving...";
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(async () => {
+    try {
+      await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ type: "doc", content: livingDoc.value })
+      });
+      docStatus.textContent = "All changes saved";
+    } catch (err) {
+      docStatus.textContent = "Failed to save";
+    }
+  }, 1000);
+});
+
+loadDoc();
